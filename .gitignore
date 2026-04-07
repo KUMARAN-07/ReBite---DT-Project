@@ -1,0 +1,25 @@
+# Python / Virtual Environment
+venv/
+__pycache__/
+*.pyc
+.env
+
+# Database & Data
+*.db
+*.csv
+!historical_meal_data.csv
+temp_*.csv
+
+# Machine Learning Models
+models/*.pkl
+model_feature_names.pkl
+
+# Node.js / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.DS_Store
+
+# IDEs
+.vscode/
+.idea/
+*.log
