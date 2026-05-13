@@ -7,11 +7,25 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, r2_score
 import features
 
+def _load_training_data(file_path):
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext == '.xlsx':
+        return pd.read_excel(file_path, engine='openpyxl')
+    elif ext == '.xls':
+        return pd.read_excel(file_path, engine='xlrd')
+    else:
+        return pd.read_csv(file_path)
+
+
 def train_all_hostels(csv_file='historical_meal_data.csv'):
     """
     Trains separate XGBoost models for each unique HostelID in the dataset.
     """
-    df_raw = pd.read_csv(csv_file)
+    try:
+        df_raw = _load_training_data(csv_file)
+    except Exception as e:
+        raise RuntimeError(f"Failed to load training data from {csv_file}: {str(e)}")
+
     df_raw['Date'] = pd.to_datetime(df_raw['Date'])
     
     # Get all unique hostels

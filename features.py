@@ -39,7 +39,8 @@ def create_features(df):
 def prepare_prediction_features(df_historical, current_date, hostel_id, meal_type, event_type, expected_features):
     """
     Prepares features for a single prediction point.
-    Requires some historical context for lag/rolling calculations.
+    If historical context available, uses lag/rolling calculations.
+    Otherwise, creates default features to allow prediction with trained models.
     """
     # Create a new row for the prediction point
     new_row = {
@@ -62,11 +63,15 @@ def prepare_prediction_features(df_historical, current_date, hostel_id, meal_typ
     # Run the feature creation
     df_features, _ = create_features(df_combined)
     
-    # Get the last row (our prediction target)
-    df_pred_point = df_features.tail(1)
-    
-    # Drop targets and Date
-    X_pred = df_pred_point.drop(['Date', 'ActualVeg', 'ActualNonVeg'], axis=1)
+    # If no features (no historical data), create default features
+    if df_features.empty:
+        X_pred = _create_default_features(hostel_id, meal_type, event_type, expected_features)
+    else:
+        # Get the last row (our prediction target)
+        df_pred_point = df_features.tail(1)
+        
+        # Drop targets and Date
+        X_pred = df_pred_point.drop(['Date', 'ActualVeg', 'ActualNonVeg'], axis=1)
     
     # Align with expected features from training
     for col in expected_features:
@@ -74,3 +79,34 @@ def prepare_prediction_features(df_historical, current_date, hostel_id, meal_typ
             X_pred[col] = 0
             
     return X_pred[expected_features]
+
+
+def _create_default_features(hostel_id, meal_type, event_type, expected_features):
+    """
+    Creates default features when no historical data is available.
+    Uses reasonable defaults for temporal features, allowing predictions
+    even when a hostel has just been added to the system.
+    """
+    # Create a feature row with all zeros/defaults
+    feature_dict = {}
+    for col in expected_features:
+        feature_dict[col] = 0
+    
+    # Set date-based features
+    day_of_week = pd.Timestamp.today().dayofweek
+    feature_dict['DayOfWeek'] = day_of_week
+    feature_dict['IsWeekend'] = 1 if day_of_week >= 5 else 0
+    
+    # Set one-hot encoded categorical columns (set matching values to 1)
+    for col in expected_features:
+        if col.startswith('HostelID_'):
+            if col == f'HostelID_{hostel_id}':
+                feature_dict[col] = 1
+        elif col.startswith('MealType_'):
+            if col == f'MealType_{meal_type}':
+                feature_dict[col] = 1
+        elif col.startswith('EventType_'):
+            if col == f'EventType_{event_type}':
+                feature_dict[col] = 1
+    
+    return pd.DataFrame([feature_dict])[expected_features]

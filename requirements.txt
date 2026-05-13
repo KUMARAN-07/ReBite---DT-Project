@@ -3,3 +3,5 @@ numpy>=1.20.0
 xgboost>=1.7.0
 scikit-learn>=1.0.0
 joblib>=1.1.0
+openpyxl>=3.0.0
+xlrd>=2.0.1

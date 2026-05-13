@@ -601,3 +601,18 @@ Date,HostelID,MealType,EventType,ActualVeg,ActualNonVeg
 2026-04-10,H2,Dinner,None,165,102
 2026-04-11,H1,Lunch,None,160,340
 2026-04-11,H1,Lunch,None,160,340
+2026-04-09,H1,Breakfast,None,50,250
+2026-04-14,H1,Breakfast,Special Menu,80,150
+2026-04-14,H1,Breakfast,Special Menu,59,119
+2026-04-15,H1,Lunch,Special Menu,50,100
+2026-04-16,H1,Dinner,None,32,88
+2026-04-16,H1,Dinner,None,32,88
+2026-04-16,H1,Dinner,None,32,88
+2026-04-23,H2,Breakfast,None,100,50
+2026-04-23,H2,Breakfast,None,116,70
+2026-04-28,H2,Lunch,None,170,102
+2026-04-14,H1,Breakfast,None,50,100
+2026-05-13,H1,Lunch,None,1,1
+2026-05-13,H1,Lunch,None,100,150
+2026-05-13,H1,Breakfast,Exam,20,90
+2026-05-13,H2,Lunch,None,180,160

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Line } from 'react-chartjs-2';
-import { mlService, hostelService } from '../services/api';
+import { mlService, hostelService, institutionService, redistributionService } from '../services/api';
 import { 
     Chart as ChartJS, 
     CategoryScale, 
@@ -14,15 +14,17 @@ import {
     Filler
 } from 'chart.js';
 import { 
-    TrendingUp, 
+    TrendingUp,
     Users, 
     Calendar, 
     ArrowRight, 
     CheckCircle2, 
     AlertCircle,
     Loader2,
-    Database,
-    Zap
+    Building2,
+    Home,
+    Zap,
+    Clock3
 } from 'lucide-react';
 import { toast, Toaster } from 'react-hot-toast';
 
@@ -51,33 +53,144 @@ const StatCard = ({ title, value, icon: Icon, color }) => (
 );
 
 const Dashboard = () => {
-    const [hostelId, setHostelId] = useState('');
+    const [selectedInstitutionId, setSelectedInstitutionId] = useState('');
+    const [selectedHostelId, setSelectedHostelId] = useState('');
+    const [institutions, setInstitutions] = useState([]);
+    const [hostels, setHostels] = useState([]);
     const [dashboardData, setDashboardData] = useState(null);
-    const [predictionInput, setPredictionInput] = useState({ date: '', meal_type: 'Lunch', event_type: 'None' });
+    const [predictionInput, setPredictionInput] = useState({ date: '', meal_type: 'Lunch', event_type: 'None', cooking_start_time: '', cooking_end_time: '' });
     const [predictionResult, setPredictionResult] = useState(null);
-    const [actualInput, setActualInput] = useState({ actual_veg: '', actual_nonveg: '' });
+    const [pendingLogs, setPendingLogs] = useState([]);
+    const [actualInputs, setActualInputs] = useState({});
+    const [verificationEntries, setVerificationEntries] = useState([]);
     const [loading, setLoading] = useState(false);
-    const [retraining, setRetraining] = useState(false);
+    const [loadingInstitutions, setLoadingInstitutions] = useState(false);
+    const [loadingHostels, setLoadingHostels] = useState(false);
 
-    const fetchDashboard = async (id) => {
-        if (!id) return;
+    const fetchDashboard = async (hostelId) => {
+        if (!hostelId) return;
         try {
-            const response = await hostelService.getDashboard(id);
+            const response = await hostelService.getDashboard(hostelId);
             setDashboardData(response.data);
         } catch (err) {
             toast.error("Failed to load dashboard data");
         }
     };
 
+    const fetchPendingLogs = async (hostelId) => {
+        if (!hostelId) return;
+        try {
+            const response = await mlService.getPending(hostelId);
+            setPendingLogs(response.data || []);
+        } catch (err) {
+            toast.error(err.response?.data?.detail || 'Failed to load pending meals');
+        }
+    };
+
+    const refreshMealLifecycleData = async (hostelId) => {
+        await Promise.all([fetchDashboard(hostelId), fetchPendingLogs(hostelId), fetchVerificationEntries()]);
+    };
+
+    const fetchVerificationEntries = async () => {
+        try {
+            const response = await redistributionService.pendingVerification();
+            setVerificationEntries(response.data || []);
+        } catch (err) {
+            // non-manager roles may not have access
+        }
+    };
+
+    const loadInstitutions = async () => {
+        setLoadingInstitutions(true);
+        try {
+            const response = await institutionService.getApproved();
+            setInstitutions(response.data || []);
+        } catch (err) {
+            toast.error(err.response?.data?.detail || 'Failed to load institutions');
+        } finally {
+            setLoadingInstitutions(false);
+        }
+    };
+
+    const loadHostels = async (institutionId, preferredHostelId = '') => {
+        if (!institutionId) {
+            setHostels([]);
+            setSelectedHostelId('');
+            setDashboardData(null);
+            setPendingLogs([]);
+            return;
+        }
+        setLoadingHostels(true);
+        try {
+            const response = await hostelService.getByInstitution(institutionId);
+            const list = response.data || [];
+            setHostels(list);
+            if (preferredHostelId) {
+                setSelectedHostelId(String(preferredHostelId));
+            } else if (!list.find((h) => String(h.id) === String(selectedHostelId))) {
+                setSelectedHostelId(list.length ? String(list[0].id) : '');
+            }
+        } catch (err) {
+            toast.error(err.response?.data?.detail || 'Failed to load hostels');
+            setHostels([]);
+            setSelectedHostelId('');
+            setDashboardData(null);
+            setPendingLogs([]);
+        } finally {
+            setLoadingHostels(false);
+        }
+    };
+
+    useEffect(() => {
+        loadInstitutions();
+    }, []);
+
+    useEffect(() => {
+        if (institutions.length && !selectedInstitutionId) {
+            setSelectedInstitutionId(String(institutions[0].id));
+        }
+    }, [institutions, selectedInstitutionId]);
+
+    useEffect(() => {
+        loadHostels(selectedInstitutionId);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedInstitutionId]);
+
+    useEffect(() => {
+        if (!selectedHostelId) {
+            setDashboardData(null);
+            setPendingLogs([]);
+            return;
+        }
+        // Auto-load dashboard/model context whenever hostel changes.
+        refreshMealLifecycleData(selectedHostelId);
+    }, [selectedHostelId]);
+
+    const getTodayAndTomorrowBounds = () => {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrow = new Date(today);
+        tomorrow.setDate(today.getDate() + 1);
+        const fmt = (d) => d.toISOString().split('T')[0];
+        return { minDate: fmt(today), maxDate: fmt(tomorrow) };
+    };
+
+    const { minDate, maxDate } = getTodayAndTomorrowBounds();
+
     const handlePredict = async (e) => {
         e.preventDefault();
-        if (!hostelId) return toast.error('Please enter a Hostel ID');
+        if (!selectedInstitutionId) return toast.error('Please select an institution');
+        if (!selectedHostelId) return toast.error('Please select a hostel');
+        if (!predictionInput.date) return toast.error('Please select a date');
+        if (predictionInput.date < minDate || predictionInput.date > maxDate) {
+            return toast.error('Prediction is allowed only for today or tomorrow');
+        }
         setLoading(true);
         try {
-            const res = await mlService.predict({ hostel_id: hostelId, ...predictionInput });
+            const res = await mlService.predict({ hostel_id: selectedHostelId, ...predictionInput });
             setPredictionResult(res.data);
             toast.success('Prediction generated!');
-            fetchDashboard(hostelId);
+            refreshMealLifecycleData(selectedHostelId);
         } catch (err) {
             toast.error(err.response?.data?.detail || 'Prediction failed');
         } finally {
@@ -85,19 +198,31 @@ const Dashboard = () => {
         }
     };
 
-    const handleSubmitActual = async (e) => {
-        e.preventDefault();
-        if (!hostelId) return toast.error('Please enter a Hostel ID');
+    const handleSubmitActual = async (mealLogId) => {
+        if (!selectedInstitutionId) return toast.error('Please select an institution');
+        if (!selectedHostelId) return toast.error('Please select a hostel');
+        const input = actualInputs[mealLogId] || { actual_veg: '', actual_nonveg: '' };
+        if (input.actual_veg === '' || input.actual_nonveg === '') {
+            return toast.error('Please enter both actual veg and non-veg values');
+        }
         setLoading(true);
         try {
             await mlService.submitActual({ 
-                hostel_id: hostelId, 
-                date: predictionInput.date, 
-                meal_type: predictionInput.meal_type, 
-                ...actualInput 
+                hostel_id: selectedHostelId, 
+                meal_log_id: mealLogId,
+                actual_veg: input.actual_veg,
+                actual_nonveg: input.actual_nonveg,
+                leftover_quantity: Number(input.leftover_quantity || 0),
+                contamination_flag: Boolean(input.contamination_flag),
+                cooking_end_time: input.cooking_end_time || undefined
             });
-            toast.success('Actual data submitted!');
-            fetchDashboard(hostelId);
+            toast.success('Meal moved to completed state');
+            setActualInputs((prev) => {
+                const next = { ...prev };
+                delete next[mealLogId];
+                return next;
+            });
+            refreshMealLifecycleData(selectedHostelId);
         } catch (err) {
             toast.error(err.response?.data?.detail || 'Submission failed');
         } finally {
@@ -105,16 +230,13 @@ const Dashboard = () => {
         }
     };
 
-    const handleRetrain = async () => {
-        if (!hostelId) return toast.error('Please enter a Hostel ID');
-        setRetraining(true);
+    const handleVerification = async (entryId, approve) => {
         try {
-            await mlService.retrain(hostelId);
-            toast.success('Model retrained successfully!');
+            await redistributionService.verify(entryId, approve);
+            toast.success(approve ? 'Marked as edible and published' : 'Marked non-edible and moved to waste');
+            fetchVerificationEntries();
         } catch (err) {
-            toast.error(err.response?.data?.detail || 'Retraining failed');
-        } finally {
-            setRetraining(false);
+            toast.error(err.response?.data?.detail || 'Verification failed');
         }
     };
 
@@ -162,29 +284,41 @@ const Dashboard = () => {
                 </div>
                 <div className="flex items-center gap-3">
                     <div className="relative group">
-                        <Database className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
-                        <input 
-                            type="number" 
-                            className="input pl-10 w-48 bg-white" 
-                            placeholder="Hostel DB ID" 
-                            value={hostelId} 
-                            onChange={(e) => setHostelId(e.target.value)}
-                        />
+                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
+                        <select
+                            className="input pl-10 w-56 bg-white"
+                            value={selectedInstitutionId}
+                            onChange={(e) => setSelectedInstitutionId(e.target.value)}
+                            disabled={loadingInstitutions}
+                        >
+                            <option value="">
+                                {loadingInstitutions ? 'Loading institutions...' : 'Select institution'}
+                            </option>
+                            {institutions.map((institution) => (
+                                <option key={institution.id} value={institution.id}>
+                                    {institution.name}
+                                </option>
+                            ))}
+                        </select>
                     </div>
-                    <button 
-                        onClick={() => fetchDashboard(hostelId)}
-                        className="btn btn-primary flex items-center gap-2"
-                    >
-                        <Zap className="w-4 h-4" /> Load
-                    </button>
-                    <button 
-                        onClick={handleRetrain}
-                        disabled={retraining}
-                        className="btn btn-outline flex items-center gap-2"
-                    >
-                        {retraining ? <Loader2 className="w-4 h-4 animate-spin" /> : <TrendingUp className="w-4 h-4" />}
-                        Retrain
-                    </button>
+                    <div className="relative group">
+                        <Home className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-primary-500 transition-colors" />
+                        <select
+                            className="input pl-10 w-56 bg-white"
+                            value={selectedHostelId}
+                            onChange={(e) => setSelectedHostelId(e.target.value)}
+                            disabled={loadingHostels || !selectedInstitutionId}
+                        >
+                            <option value="">
+                                {loadingHostels ? 'Loading hostels...' : 'Select hostel'}
+                            </option>
+                            {hostels.map((hostel) => (
+                                <option key={hostel.id} value={hostel.id}>
+                                    {hostel.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 </div>
             </header>
 
@@ -217,16 +351,25 @@ const Dashboard = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* Prediction Form */}
-                <div className="card p-6 space-y-6">
+                {/* Unified Meal Lifecycle */}
+                <div className="card p-6 space-y-6 lg:col-span-1">
                     <div className="flex items-center gap-2">
                         <Calendar className="w-5 h-5 text-primary-600" />
-                        <h2 className="text-lg font-bold">New Prediction</h2>
+                        <h2 className="text-lg font-bold">Meal Lifecycle</h2>
                     </div>
-                    <form onSubmit={handlePredict} className="space-y-4">
+                    <p className="text-sm text-slate-500">Prediction creates a pending meal. Submit actuals to complete it.</p>
+                    <form onSubmit={handlePredict} className="space-y-4 border-b border-slate-200 pb-5">
                         <div className="space-y-1">
                             <label className="text-sm font-medium text-slate-700">Date</label>
-                            <input type="date" className="input" value={predictionInput.date} onChange={e => setPredictionInput({...predictionInput, date: e.target.value})} required />
+                            <input
+                                type="date"
+                                className="input"
+                                min={minDate}
+                                max={maxDate}
+                                value={predictionInput.date}
+                                onChange={e => setPredictionInput({...predictionInput, date: e.target.value})}
+                                required
+                            />
                         </div>
                         <div className="space-y-1">
                             <label className="text-sm font-medium text-slate-700">Meal Type</label>
@@ -245,8 +388,30 @@ const Dashboard = () => {
                                 <option value="Special Menu">Special Menu</option>
                             </select>
                         </div>
-                        <button type="submit" className="btn btn-primary w-full flex items-center justify-center gap-2" disabled={loading}>
-                            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <><Zap className="w-5 h-5" /> Predict</>}
+                        <div className="space-y-1">
+                            <label className="text-sm font-medium text-slate-700">Cooking Start (optional)</label>
+                            <input
+                                type="datetime-local"
+                                className="input"
+                                value={predictionInput.cooking_start_time}
+                                onChange={e => setPredictionInput({...predictionInput, cooking_start_time: e.target.value})}
+                            />
+                        </div>
+                        <div className="space-y-1">
+                            <label className="text-sm font-medium text-slate-700">Cooking End (optional)</label>
+                            <input
+                                type="datetime-local"
+                                className="input"
+                                value={predictionInput.cooking_end_time}
+                                onChange={e => setPredictionInput({...predictionInput, cooking_end_time: e.target.value})}
+                            />
+                        </div>
+                        <button
+                            type="submit"
+                            className="btn btn-primary w-full flex items-center justify-center gap-2"
+                            disabled={loading || !selectedInstitutionId || !selectedHostelId}
+                        >
+                            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <><Zap className="w-5 h-5" /> Create Prediction</>}
                         </button>
                     </form>
 
@@ -265,32 +430,134 @@ const Dashboard = () => {
                             </div>
                         </div>
                     )}
-                </div>
 
-                {/* Actual Entry */}
-                <div className="card p-6 space-y-6">
-                    <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-5 h-5 text-green-600" />
-                        <h2 className="text-lg font-bold">Log Actuals</h2>
+                    <div className="space-y-3">
+                        <div className="flex items-center gap-2">
+                            <Clock3 className="w-5 h-5 text-amber-600" />
+                            <h3 className="font-semibold text-slate-900">Pending Actual Entry</h3>
+                        </div>
+                        {!pendingLogs.length ? (
+                            <p className="text-sm text-slate-500">No pending meals. Create a prediction to start lifecycle.</p>
+                        ) : (
+                            pendingLogs.map((log) => (
+                                <div key={log.id} className="border border-amber-200 bg-amber-50 rounded-xl p-3 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-sm font-semibold text-slate-900">{log.date} - {log.meal_type}</p>
+                                        <span className="text-xs px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">
+                                            {log.status}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-600">
+                                        Predicted Veg: <strong>{log.predicted_veg}</strong> | Predicted Non-Veg: <strong>{log.predicted_nonveg}</strong>
+                                    </p>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <input
+                                            type="number"
+                                            className="input"
+                                            placeholder="Actual Veg"
+                                            value={actualInputs[log.id]?.actual_veg ?? ''}
+                                            onChange={(e) =>
+                                                setActualInputs((prev) => ({
+                                                    ...prev,
+                                                    [log.id]: {
+                                                        ...prev[log.id],
+                                                        actual_veg: e.target.value
+                                                    }
+                                                }))
+                                            }
+                                        />
+                                        <input
+                                            type="number"
+                                            className="input"
+                                            placeholder="Actual Non-Veg"
+                                            value={actualInputs[log.id]?.actual_nonveg ?? ''}
+                                            onChange={(e) =>
+                                                setActualInputs((prev) => ({
+                                                    ...prev,
+                                                    [log.id]: {
+                                                        ...prev[log.id],
+                                                        actual_nonveg: e.target.value
+                                                    }
+                                                }))
+                                            }
+                                        />
+                                        <input
+                                            type="number"
+                                            className="input"
+                                            placeholder="Leftover Qty"
+                                            value={actualInputs[log.id]?.leftover_quantity ?? ''}
+                                            onChange={(e) =>
+                                                setActualInputs((prev) => ({
+                                                    ...prev,
+                                                    [log.id]: {
+                                                        ...prev[log.id],
+                                                        leftover_quantity: e.target.value
+                                                    }
+                                                }))
+                                            }
+                                        />
+                                        <input
+                                            type="datetime-local"
+                                            className="input"
+                                            placeholder="Cooking End Time"
+                                            value={actualInputs[log.id]?.cooking_end_time ?? ''}
+                                            onChange={(e) =>
+                                                setActualInputs((prev) => ({
+                                                    ...prev,
+                                                    [log.id]: {
+                                                        ...prev[log.id],
+                                                        cooking_end_time: e.target.value
+                                                    }
+                                                }))
+                                            }
+                                        />
+                                    </div>
+                                    <label className="flex items-center gap-2 text-xs text-slate-700">
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(actualInputs[log.id]?.contamination_flag)}
+                                            onChange={(e) =>
+                                                setActualInputs((prev) => ({
+                                                    ...prev,
+                                                    [log.id]: {
+                                                        ...prev[log.id],
+                                                        contamination_flag: e.target.checked
+                                                    }
+                                                }))
+                                            }
+                                        />
+                                        Contamination observed
+                                    </label>
+                                    <button
+                                        type="button"
+                                        className="btn bg-green-600 text-white hover:bg-green-700 w-full flex items-center justify-center gap-2"
+                                        onClick={() => handleSubmitActual(log.id)}
+                                        disabled={loading || !selectedInstitutionId || !selectedHostelId}
+                                    >
+                                        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><ArrowRight className="w-4 h-4" /> Submit Actual</>}
+                                    </button>
+                                </div>
+                            ))
+                        )}
                     </div>
-                    <p className="text-sm text-slate-500">Record consumption to improve future predictions</p>
-                    <form onSubmit={handleSubmitActual} className="space-y-4">
-                        <div className="space-y-1">
-                            <label className="text-sm font-medium text-slate-700">Actual Veg</label>
-                            <input type="number" className="input" placeholder="0" value={actualInput.actual_veg} onChange={e => setActualInput({...actualInput, actual_veg: e.target.value})} required />
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-sm font-medium text-slate-700">Actual Non-Veg</label>
-                            <input type="number" className="input" placeholder="0" value={actualInput.actual_nonveg} onChange={e => setActualInput({...actualInput, actual_nonveg: e.target.value})} required />
-                        </div>
-                        <button type="submit" className="btn bg-green-600 text-white hover:bg-green-700 w-full flex items-center justify-center gap-2 mt-4 shadow-lg shadow-green-900/10" disabled={loading}>
-                            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <><ArrowRight className="w-5 h-5" /> Submit Log</>}
-                        </button>
-                    </form>
+                    <div className="space-y-2 border-t border-slate-200 pt-4">
+                        <h3 className="font-semibold text-slate-900">Manual Verification Required</h3>
+                        {!verificationEntries.length ? (
+                            <p className="text-sm text-slate-500">No entries awaiting manager verification.</p>
+                        ) : verificationEntries.map((entry) => (
+                            <div key={entry.id} className="border rounded-lg p-3 bg-blue-50 border-blue-200">
+                                <p className="text-sm font-medium">{entry.date} - {entry.meal_type} | Leftover: {entry.leftover_quantity}</p>
+                                <div className="flex gap-2 mt-2">
+                                    <button className="btn btn-primary" type="button" onClick={() => handleVerification(entry.id, true)}>Approve</button>
+                                    <button className="btn btn-outline" type="button" onClick={() => handleVerification(entry.id, false)}>Reject</button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
                 </div>
 
                 {/* Trend Chart */}
-                <div className="lg:col-span-3 card p-6">
+                <div className="lg:col-span-2 card p-6">
                     <div className="flex items-center justify-between mb-6">
                         <h2 className="text-lg font-bold">Consumption Trend</h2>
                         <div className="flex items-center gap-4 text-xs">

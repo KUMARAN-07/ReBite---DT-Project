@@ -1,30 +1,47 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { institutionService } from '../services/api';
-import { ShieldCheck, CheckCircle2, AlertCircle, Loader2, Info, Building } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, AlertCircle, Loader2, Building } from 'lucide-react';
 import { toast, Toaster } from 'react-hot-toast';
 
 const InstitutionManagement = () => {
-    const [instId, setInstId] = useState('');
+    const [institutions, setInstitutions] = useState([]);
+    const [selectedInstitutionId, setSelectedInstitutionId] = useState('');
+    const [fetchingInstitutions, setFetchingInstitutions] = useState(false);
     const [loading, setLoading] = useState(false);
+
+    const loadPendingInstitutions = async () => {
+        setFetchingInstitutions(true);
+        try {
+            const response = await institutionService.getPending();
+            setInstitutions(response.data || []);
+        } catch (err) {
+            toast.error(err.response?.data?.detail || 'Failed to load institutions');
+        } finally {
+            setFetchingInstitutions(false);
+        }
+    };
+
+    useEffect(() => {
+        loadPendingInstitutions();
+    }, []);
 
     const handleApprove = async (e) => {
         e.preventDefault();
-        if (!instId) return toast.error('Please enter an Institution ID');
+        if (!selectedInstitutionId) return toast.error('Please select an institution');
+        const selectedInstitution = institutions.find(
+            (inst) => String(inst.id) === String(selectedInstitutionId)
+        );
         setLoading(true);
         try {
-            await institutionService.approve(instId);
-            toast.success(`Institution ${instId} approved successfully!`);
-            setInstId('');
+            await institutionService.approve(selectedInstitutionId);
+            toast.success(`Institution ${selectedInstitution?.name || selectedInstitutionId} approved successfully!`);
+            setSelectedInstitutionId('');
+            await loadPendingInstitutions();
         } catch (err) {
             toast.error(err.response?.data?.detail || 'Approval failed');
         } finally {
             setLoading(false);
         }
-    };
-
-    const fillSampleInst = () => {
-        setInstId('1');
-        toast.success('Sample ID filled');
     };
 
     return (
@@ -39,12 +56,6 @@ const InstitutionManagement = () => {
                     </h1>
                     <p className="text-slate-500 mt-1">Review and approve educational institutions</p>
                 </div>
-                <button 
-                    onClick={fillSampleInst}
-                    className="btn btn-outline text-xs py-1.5 flex items-center gap-2"
-                >
-                    <Info className="w-3.5 h-3.5" /> Fill Sample
-                </button>
             </header>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -59,23 +70,31 @@ const InstitutionManagement = () => {
                     
                     <form onSubmit={handleApprove} className="space-y-4">
                         <div className="space-y-2">
-                            <label className="text-sm font-semibold text-slate-700">Database ID</label>
+                            <label className="text-sm font-semibold text-slate-700">Select Institution</label>
                             <div className="relative">
                                 <Building className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                                <input 
-                                    type="number" 
-                                    className="input pl-11 py-3" 
-                                    placeholder="e.g. 1" 
-                                    value={instId} 
-                                    onChange={(e) => setInstId(e.target.value)} 
-                                    required 
-                                />
+                                <select
+                                    className="input pl-11 py-3"
+                                    value={selectedInstitutionId}
+                                    onChange={(e) => setSelectedInstitutionId(e.target.value)}
+                                    required
+                                    disabled={fetchingInstitutions || loading}
+                                >
+                                    <option value="">
+                                        {fetchingInstitutions ? 'Loading institutions...' : 'Choose pending institution'}
+                                    </option>
+                                    {institutions.map((inst) => (
+                                        <option key={inst.id} value={inst.id}>
+                                            {inst.name}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         </div>
                         <button 
                             type="submit" 
                             className="btn btn-primary w-full py-3 flex items-center justify-center gap-2 text-lg shadow-lg shadow-primary-500/20 mt-2" 
-                            disabled={loading}
+                            disabled={loading || fetchingInstitutions || !selectedInstitutionId}
                         >
                             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm Approval'}
                         </button>
@@ -96,7 +115,9 @@ const InstitutionManagement = () => {
 
                     <div className="bg-primary-50 rounded-2xl p-6 border border-primary-100">
                         <h4 className="text-primary-900 font-bold mb-2">Pending Requests</h4>
-                        <p className="text-primary-700 text-sm mb-4">You have 0 pending approvals at this moment.</p>
+                        <p className="text-primary-700 text-sm mb-4">
+                            You have {institutions.length} pending approval{institutions.length === 1 ? '' : 's'} at this moment.
+                        </p>
                         <div className="flex items-center gap-2 text-xs font-bold text-primary-600 bg-white w-fit px-3 py-1.5 rounded-full shadow-sm">
                             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
                             System Live

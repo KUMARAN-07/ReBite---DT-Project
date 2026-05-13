@@ -4,6 +4,7 @@ import xgboost as xgb
 import joblib
 import features
 import os
+from sklearn.metrics import mean_absolute_error
 
 class HostelFeedbackLoop:
     """
@@ -57,6 +58,17 @@ class HostelFeedbackLoop:
         days_from_max = (max_date - df_encoded['Date']).dt.days
         weights = np.exp(-decay_rate * days_from_max)
         
+        # Load previous models to measure pre-retrain error on current hostel data.
+        old_veg_path = f'models/model_{hostel_id}_veg.pkl'
+        old_nonveg_path = f'models/model_{hostel_id}_nonveg.pkl'
+        pre_mae_veg = None
+        pre_mae_nonveg = None
+        if os.path.exists(old_veg_path) and os.path.exists(old_nonveg_path):
+            old_model_veg = joblib.load(old_veg_path)
+            old_model_nonveg = joblib.load(old_nonveg_path)
+            pre_mae_veg = float(mean_absolute_error(y_veg, old_model_veg.predict(X)))
+            pre_mae_nonveg = float(mean_absolute_error(y_nonveg, old_model_nonveg.predict(X)))
+
         # 4. Retrain Veg Model
         model_veg = xgb.XGBRegressor(n_estimators=100, max_depth=6, learning_rate=0.1)
         model_veg.fit(X, y_veg, sample_weight=weights)
@@ -71,6 +83,14 @@ class HostelFeedbackLoop:
         joblib.dump(X.columns.tolist(), f'models/features_{hostel_id}.pkl')
         
         print(f"Feedback Loop: {hostel_id} models updated based on latest data.")
+        post_mae_veg = float(mean_absolute_error(y_veg, model_veg.predict(X)))
+        post_mae_nonveg = float(mean_absolute_error(y_nonveg, model_nonveg.predict(X)))
+        return {
+            "pre_mae_veg": pre_mae_veg,
+            "pre_mae_nonveg": pre_mae_nonveg,
+            "post_mae_veg": post_mae_veg,
+            "post_mae_nonveg": post_mae_nonveg
+        }
 
 if __name__ == "__main__":
     loop = HostelFeedbackLoop()

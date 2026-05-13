@@ -30,7 +30,11 @@ export const authService = {
     },
     register: async (data) => {
         const formData = new FormData();
-        Object.keys(data).forEach(key => formData.append(key, data[key]));
+        Object.keys(data).forEach(key => {
+            if (data[key] !== '' && data[key] !== undefined && data[key] !== null) {
+                formData.append(key, data[key]);
+            }
+        });
         return await api.post('/auth/register', formData);
     },
     logout: () => {
@@ -41,6 +45,14 @@ export const authService = {
 
 export const institutionService = {
     approve: (id) => api.post(`/institution/approve/${id}`),
+    getApproved: () => api.get('/institution/approved'),
+    getPending: () => api.get('/institution/pending'),
+};
+
+export const stakeholderService = {
+    getPending: () => api.get('/stakeholder/pending'),
+    approve: (id) => api.post(`/stakeholder/approve/${id}`),
+    reject: (id) => api.post(`/stakeholder/reject/${id}`),
 };
 
 export const hostelService = {
@@ -50,12 +62,13 @@ export const hostelService = {
         return api.post('/hostel/create', formData);
     },
     getDashboard: (hostelId) => api.get(`/dashboard/${hostelId}`),
+    getByInstitution: (institutionId) => api.get(`/hostel/by-institution/${institutionId}`),
 };
 
 export const mlService = {
     predict: (data) => api.post('/ml/predict', null, { params: data }),
     submitActual: (data) => api.post('/ml/actual', null, { params: data }),
-    retrain: (hostelId) => api.post(`/ml/retrain/${hostelId}`),
+    getPending: (hostelId) => api.get(`/ml/pending/${hostelId}`),
     trainInitial: (hostelId, file, useSample = false) => {
         const formData = new FormData();
         if (file) formData.append('file', file);
@@ -64,6 +77,18 @@ export const mlService = {
             headers: { 'Content-Type': 'multipart/form-data' }
         });
     }
+};
+
+export const redistributionService = {
+    pendingVerification: () => api.get('/redistribution/pending-verification'),
+    verify: (entryId, approve) => api.post(`/redistribution/verify/${entryId}`, null, { params: { approve } }),
+    available: () => api.get('/redistribution/available'),
+    claim: (entryId) => api.post(`/redistribution/claim/${entryId}`),
+};
+
+export const wasteService = {
+    summary: () => api.get('/waste/summary'),
+    requestPickup: (wasteId) => api.post(`/waste/request-pickup/${wasteId}`),
 };
 
 export default api;

@@ -9,7 +9,13 @@ const Register = () => {
         username: '',
         password: '',
         role: 'manager',
-        institution_name: ''
+        institution_name: '',
+        name: '',
+        organization_type: '',
+        location_address: '',
+        contact_email: '',
+        phone: '',
+        capacity: ''
     });
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
@@ -105,6 +111,9 @@ const Register = () => {
                                     >
                                         <option value="manager">Manager</option>
                                         <option value="admin">System Admin</option>
+                                        <option value="ngo">NGO</option>
+                                        <option value="orphanage">Orphanage</option>
+                                        <option value="biogas">Biogas Plant</option>
                                     </select>
                                 </div>
                             </div>
@@ -126,6 +135,17 @@ const Register = () => {
                                 </div>
                             )}
                         </div>
+
+                        {['ngo', 'orphanage', 'biogas'].includes(formData.role) && (
+                            <div className="space-y-3 animate-in slide-in-from-right-4 duration-300">
+                                <input className="input" placeholder="Organization Name" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} required />
+                                <input className="input" placeholder="Organization Type" value={formData.organization_type} onChange={(e) => setFormData({...formData, organization_type: e.target.value})} required />
+                                <input className="input" placeholder="Address / Location" value={formData.location_address} onChange={(e) => setFormData({...formData, location_address: e.target.value})} required />
+                                <input className="input" placeholder="Contact Email" value={formData.contact_email} onChange={(e) => setFormData({...formData, contact_email: e.target.value})} required />
+                                <input className="input" placeholder="Phone" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} required />
+                                <input className="input" type="number" placeholder="Capacity (optional)" value={formData.capacity} onChange={(e) => setFormData({...formData, capacity: e.target.value})} />
+                            </div>
+                        )}
 
                         <button 
                             type="submit" 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Building2, UserCog, LogOut, Info } from 'lucide-react';
+import { LayoutDashboard, Building2, UserCog, LogOut, Info, HandHelping, Recycle } from 'lucide-react';
 import { cn } from '../services/utils';
 import { authService } from '../services/api';
 
@@ -12,6 +12,9 @@ const Sidebar = () => {
     { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
     { name: 'Hostels', icon: Building2, path: '/hostels', roles: ['manager'] },
     { name: 'Institutions', icon: UserCog, path: '/admin/institutions', roles: ['admin'] },
+    { name: 'Stakeholders', icon: UserCog, path: '/admin/stakeholders', roles: ['admin'] },
+    { name: 'Redistribution Feed', icon: HandHelping, path: '/redistribution/feed', roles: ['ngo', 'orphanage'] },
+    { name: 'Biogas Waste', icon: Recycle, path: '/biogas/waste', roles: ['biogas'] },
   ];
 
   const handleLogout = () => {

@@ -5,6 +5,9 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import HostelManagement from './pages/HostelManagement';
 import InstitutionManagement from './pages/InstitutionManagement';
+import StakeholderApproval from './pages/StakeholderApproval';
+import StakeholderMarketplace from './pages/StakeholderMarketplace';
+import BiogasDashboard from './pages/BiogasDashboard';
 import Sidebar from './components/Sidebar';
 
 const ProtectedRoute = ({ children, roles = [] }) => {
@@ -58,6 +61,30 @@ function App() {
                             <MainLayout><InstitutionManagement /></MainLayout>
                         </ProtectedRoute>
                     } 
+                />
+                <Route
+                    path="/admin/stakeholders"
+                    element={
+                        <ProtectedRoute roles={['admin']}>
+                            <MainLayout><StakeholderApproval /></MainLayout>
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/redistribution/feed"
+                    element={
+                        <ProtectedRoute roles={['ngo', 'orphanage']}>
+                            <MainLayout><StakeholderMarketplace /></MainLayout>
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/biogas/waste"
+                    element={
+                        <ProtectedRoute roles={['biogas']}>
+                            <MainLayout><BiogasDashboard /></MainLayout>
+                        </ProtectedRoute>
+                    }
                 />
                 
                 <Route path="/" element={<Navigate to="/dashboard" />} />

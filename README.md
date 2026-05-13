@@ -1,4 +1,4 @@
-# AI-Based Hostel Food Prediction System
+a# AI-Based Hostel Food Prediction System
 
 A modern full-stack platform designed to predict meal consumption in hostels (Boys/Girls) using **XGBoost** machine learning models. The system helps institutions reduce food waste and shortages by providing data-driven predictions for Veg and Non-Veg meals.
 
